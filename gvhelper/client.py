@@ -367,10 +367,17 @@ class WorkerClient:
         return [i for i in unseen if isinstance(i, str)] if isinstance(unseen, list) else []
 
     def og_take(self, sync_id: str, match_id: str, create_time: int, mat: str,
-                *, analysis: str | None = None, gvab: bytes | None = None) -> int:
-        """Put one fetched match in the account's inbox. Returns the inbox depth."""
+                *, analysis: str | None = None, gvab: bytes | None = None,
+                bookmarks=()) -> int:
+        """Put one fetched match in the account's inbox. Returns the inbox depth.
+
+        `bookmarks` (OGIDs) is sent only when there are some, so a site from
+        before bookmarks -- which ignores the field anyway -- sees the body it
+        always did."""
         body = {"sync_id": sync_id, "og_match_id": match_id, "create_time": create_time,
                 "mat": mat}
+        if bookmarks:
+            body["bookmarks"] = list(bookmarks)
         if analysis is not None:
             body["analysis"] = analysis
         if gvab is not None:

@@ -95,9 +95,11 @@ class FakeAccount:
     def og_unseen(self, sync_id, ids):
         return [i for i in ids if i not in self.seen]
 
-    def og_take(self, sync_id, match_id, create_time, mat, *, analysis=None, gvab=None):
+    def og_take(self, sync_id, match_id, create_time, mat, *, analysis=None, gvab=None,
+                bookmarks=()):
         self.seen.setdefault(match_id, "taken")
-        self.inbox[match_id] = {"mat": mat, "analysis": analysis, "gvab": gvab}
+        self.inbox[match_id] = {"mat": mat, "analysis": analysis, "gvab": gvab,
+                                "bookmarks": list(bookmarks)}
         self.state["inbox_depth"] = len(self.inbox)
         return len(self.inbox)
 
@@ -154,6 +156,31 @@ def test_new_matches_are_taken_and_the_cursor_settles_behind_them(allowance):
     assert account.state["settled_before"] == NOW - DAY
     s.check()
     assert og.analysed == ["a", "b"], "a second check must not fetch anything again"
+
+
+POS_A = "0cccchhhjjjllnn:113355666addkmm:W1N:43:B:R:0:0:5:21"
+POS_B = "ehhhjjjkklllnnn:113345566677amm:B2N:63:B:R:0:0:5:37"
+
+
+def test_the_players_own_bookmarks_go_with_the_match(allowance):
+    account = FakeAccount()
+    stars = [
+        {"user_id": "kit", "position": POS_A, "type": "star"},
+        {"user_id": "kit", "position": POS_A, "type": "star"},   # pressed twice
+        {"user_id": "rival", "position": POS_B, "type": "star"},  # theirs, not ours
+        {"user_id": "kit", "position": "<b>", "type": "star"},     # not a position
+    ]
+    og = FakeOg([{**m("a", NOW - 3600), "annotations": stars}, m("b", NOW - 600)], allowance)
+    syncer(account, og, allowance).check()
+    assert account.inbox["a"]["bookmarks"] == [POS_A]
+    assert account.inbox["b"]["bookmarks"] == []
+
+
+def test_an_entry_without_annotations_has_no_bookmarks():
+    [e] = ogsync.entries([{**m("x", NOW), "annotations": [
+        {"user_id": "kit", "position": POS_B, "type": "star"}]}], "kit")
+    assert e.bookmarks == (POS_B,)
+    assert ogsync.entries([{**m("x", NOW), "annotations": None}], "kit")[0].bookmarks == ()
 
 
 def test_an_ogxm_analysis_goes_to_the_inbox_as_a_gvab(allowance):

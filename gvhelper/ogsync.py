@@ -214,6 +214,8 @@ class Entry:
     id: str
     create_time: int
     analysis_ply: int
+    #: The positions the player bookmarked in it, as OGIDs (see `entries`).
+    bookmarks: tuple[str, ...] = ()
 
 
 class OpenGammon:
@@ -363,11 +365,40 @@ def _unix(iso) -> float | None:
 _OGXM_VERSION = re.compile(r"[?&]v=([0-9A-Za-z._-]{1,40})(?:&|$)")
 
 
-def entries(raw: list[dict]) -> list[Entry]:
+#: Bookmarks kept per match, the most the account takes (`MAX_BOOKMARKS`).
+MAX_BOOKMARKS = 200
+
+#: An OGID as the account accepts one.
+_OGID = re.compile(r"^[0-9A-Za-z:]{1,80}$")
+
+
+def bookmarks(m: dict, og_user_id: str | None) -> tuple[str, ...]:
+    """The positions `og_user_id` bookmarked in a list entry.
+
+    A list entry is the whole match record, `annotations` included: one
+    `{user_id, position, type: "star"}` per press of OpenGammon's bookmark
+    button, never removed, so a position can be there twice. Only the player's
+    own are kept -- the opponent's are theirs -- and only ones that look like a
+    position, since the account refuses an entry carrying anything else.
+    """
+    out: dict[str, None] = {}
+    for a in m.get("annotations") or []:
+        if not isinstance(a, dict) or a.get("user_id") != og_user_id:
+            continue
+        if a.get("type", "star") != "star":
+            continue
+        position = a.get("position")
+        if isinstance(position, str) and _OGID.match(position):
+            out[position] = None
+    return tuple(out)[:MAX_BOOKMARKS]
+
+
+def entries(raw: list[dict], og_user_id: str | None = None) -> list[Entry]:
     """The list entries worth considering: finished player-vs-player matches.
 
     The list is asked for `match_type=pvp` already; bot and daily matches are
     dropped here as well, in case that default ever changes (decision 4).
+    Each carries `og_user_id`'s bookmarks in it (`bookmarks`).
     """
     out = []
     for m in raw:
@@ -379,7 +410,8 @@ def entries(raw: list[dict]) -> list[Entry]:
         if not isinstance(match_id, str) or not isinstance(created, (int, float)):
             continue
         ply = m.get("analysis_ply")
-        out.append(Entry(match_id, int(created), int(ply) if isinstance(ply, (int, float)) else 0))
+        out.append(Entry(match_id, int(created), int(ply) if isinstance(ply, (int, float)) else 0,
+                         bookmarks(m, og_user_id)))
     return out
 
 
@@ -693,10 +725,11 @@ class Syncer:
                 return "skipped"
             if isinstance(record, bytes):
                 depth = self.client.og_take(sync_id, entry.id, entry.create_time, mat,
-                                            gvab=record)
+                                            gvab=record, bookmarks=entry.bookmarks)
             else:
                 depth = self.client.og_take(sync_id, entry.id, entry.create_time, mat,
-                                            analysis=json.dumps(record, separators=(",", ":")))
+                                            analysis=json.dumps(record, separators=(",", ":")),
+                                            bookmarks=entry.bookmarks)
         else:
             mat = self.og.mat(entry.id)
             if not has_play(mat):
@@ -711,7 +744,8 @@ class Syncer:
                 _log(f"could not analyse {entry.id}: {type(e).__name__}: {e}")
                 self.client.og_skip(sync_id, entry.id, entry.create_time)
                 return "skipped"
-            depth = self.client.og_take(sync_id, entry.id, entry.create_time, mat, gvab=gvab)
+            depth = self.client.og_take(sync_id, entry.id, entry.create_time, mat, gvab=gvab,
+                                        bookmarks=entry.bookmarks)
 
         self.state["inbox_depth"] = depth
         self.allowance.note_synced()
@@ -748,7 +782,7 @@ class Syncer:
         found: dict[str, Entry] = {}
         while True:
             raw, _ = self.og.matches(self.state["og_user_id"], start, end, PAGE)
-            for e in entries(raw):
+            for e in entries(raw, self.state["og_user_id"]):
                 found[e.id] = e
             oldest = _oldest(raw)
             if len(raw) < PAGE or oldest is None:
@@ -804,7 +838,7 @@ class Syncer:
         self.history_left = total
         self._report()
 
-        for e in self._unseen(entries(raw)):
+        for e in self._unseen(entries(raw, self.state["og_user_id"])):
             if self.check_asked:
                 # Heard mid-page: the check goes first. The cursor stays put,
                 # so this page is listed again and `og_seen` skips what is done.
