@@ -79,7 +79,7 @@ classifiers = [
 # may move to a newer compiler -- so moving it means running an analysis on a
 # Windows machine with an old runtime first.
 dependencies = [
-    "gammonview[engine]>=3.6.1",
+    "gammonview[engine]>=3.10.0",
     "httpx>=0.27",
     "keyring>=25.0",
     "rumps>=0.4; sys_platform == 'darwin'",
