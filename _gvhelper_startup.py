@@ -14,14 +14,16 @@ not import the package.
 
 **Load our own copy of Microsoft's C++ runtime before bgsage can load one.**
 
-bgsage's Windows extension is built with MSVC 14.51, and anything built with
-14.40 or later crashes on import -- an access violation inside `MSVCP140.dll`
+bgsage's Windows extension is built with MSVC 14.52 (2.2.20261202; 2.0 was
+14.51), and anything built with 14.40 or later crashes on import -- an access violation inside `MSVCP140.dll`
 -- when the runtime it finds is older. Windows looks in System32, and plenty of
 PCs have a 2019 or 2020 runtime there that nothing has updated since. GitHub's
 runners never do, so only a real machine shows it.
 
 `msvc-runtime` puts a current set of the DLLs at `sys.prefix`, which nothing
-searches. Loading this one first is enough: Windows hands every later request
+searches. Its newest is 14.51, one behind bgsage 2.2's compiler; that is enough,
+because every runtime function the extension imports is in 14.51 (checked, and
+a match analyzed on Windows 2026-12-22), and the floor is 14.51 for it. Loading this one first is enough: Windows hands every later request
 for `msvcp140.dll` the copy already in the process.
 
 A stopgap until the bgsage wheel carries its own runtime, which is the

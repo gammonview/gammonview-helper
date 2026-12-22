@@ -79,15 +79,15 @@ classifiers = [
 # may move to a newer compiler -- so moving it means running an analysis on a
 # Windows machine with an old runtime first.
 dependencies = [
-    "gammonview[engine]>=3.10.0",
+    "gammonview[engine]>=3.11.0",
     "httpx>=0.27",
     "keyring>=25.0",
     "rumps>=0.4; sys_platform == 'darwin'",
     "pystray>=0.19; sys_platform == 'win32'",
     "dbus-fast>=2.0; sys_platform == 'linux'",
     "pillow>=10; sys_platform == 'linux'",
-    "bgsage==2.0.20260907; sys_platform == 'win32'",
-    "msvc-runtime>=14.44; sys_platform == 'win32'",
+    "bgsage==2.2.20261202; sys_platform == 'win32'",
+    "msvc-runtime>=14.51; sys_platform == 'win32'",
 ]
 
 [project.urls]
